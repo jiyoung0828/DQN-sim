@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DQN 선석 배정 3D 시뮬레이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#d9dee3; --bar:#f3f5f7; --panel:#eceff2; --panel-2:#ffffff; --ink:#15212c; --ink-soft:#56636f; --line:rgba(21,33,44,.14);
+  --head:#a87800; --sel:#ffc400; --sel-ink:#15212c; --ok:#1f8f4e; --busy:#d1452f; --chip:#e1e6eb;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11161b; --bar:#171d23; --panel:#1d242b; --panel-2:#242c34; --ink:#e8eef3; --ink-soft:#9aa9b6; --line:rgba(232,238,243,.12);
+    --head:#ffc400; --sel:#ffc400; --sel-ink:#15212c; --ok:#3ccf7a; --busy:#ff7a5c; --chip:#2c353e;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11161b; --bar:#171d23; --panel:#1d242b; --panel-2:#242c34; --ink:#e8eef3; --ink-soft:#9aa9b6; --line:rgba(232,238,243,.12);
+  --head:#ffc400; --sel:#ffc400; --sel-ink:#15212c; --ok:#3ccf7a; --busy:#ff7a5c; --chip:#2c353e;
+  color-scheme:dark;
+}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+*,*::before,*::after{box-sizing:inherit;}
+html,body{height:100%;margin:0;}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:14px;
+  display:grid;grid-template-rows:auto 1fr;overflow:hidden;}
+button{font:inherit;color:inherit;}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--sel);outline-offset:2px;}
+.bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 16px;background:var(--bar);border-bottom:1px solid var(--line);}
+.bar h1{margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em;}
+.test{font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px;background:#ffe9a6;color:#5a4300;border:1px solid #e3c35a;}
+.ctrl{display:flex;gap:6px;align-items:center;margin-left:auto;}
+.btn{border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:6px 12px;cursor:pointer;font-weight:600;}
+.btn.primary{background:var(--sel);color:var(--sel-ink);border-color:transparent;}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;}
+.seg button{border:0;background:var(--panel-2);padding:6px 10px;cursor:pointer;}
+.seg button+button{border-left:1px solid var(--line);}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bar);}
+.kpis{display:flex;gap:18px;font-size:12px;color:var(--ink-soft);}
+@media (max-width:1500px){ .kpis{display:none;} }
+.kpis b{display:block;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums;}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;min-width:92px;text-align:right;}
+.main{display:grid;grid-template-columns:1fr 300px;min-height:0;}
+#view{position:relative;min-width:0;min-height:0;}
+#view canvas{display:block;width:100%;height:100%;}
+.hint{position:absolute;left:12px;bottom:12px;font-size:12px;color:#fff;background:rgba(8,16,24,.6);padding:5px 9px;border-radius:6px;pointer-events:none;}
+.side{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 14px 20px;display:flex;flex-direction:column;gap:16px;}
+.side h2{margin:0 0 8px;font-size:18px;font-weight:700;color:var(--head);}
+.side h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink-soft);}
+.list{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:6px;}
+.opt{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:7px 8px;border-radius:7px;cursor:pointer;text-align:left;font-size:14px;}
+.opt:hover{background:var(--chip);}
+.opt::before{content:"";width:16px;height:16px;border-radius:50%;border:2px solid var(--ink-soft);flex:none;}
+.opt[aria-checked="true"]::before{border-color:var(--ink);background:radial-gradient(circle,var(--ink) 0 4px,transparent 5px);}
+.opt span{margin-left:auto;font-size:12px;color:var(--ink-soft);}
+.chips{display:none;flex-wrap:wrap;gap:5px;padding:2px 8px 8px 34px;}
+.chips.open{display:flex;}
+.chips button{border:1px solid var(--line);background:var(--chip);border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;}
+.chips button[aria-pressed="true"]{background:var(--sel);color:var(--sel-ink);border-color:transparent;font-weight:700;}
+.info{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px;}
+.info h4{margin:0 0 2px;font-size:16px;}
+.info .type{font-size:12px;color:var(--ink-soft);margin-bottom:8px;}
+.info dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px;}
+.info dt{color:var(--ink-soft);} .info dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;}
+.state{display:inline-block;padding:1px 7px;border-radius:5px;font-size:12px;font-weight:700;color:#fff;background:var(--ok);}
+.state.busy{background:var(--busy);}
+.bar-meter{height:7px;border-radius:4px;background:var(--chip);overflow:hidden;margin-top:8px;}
+.bar-meter i{display:block;height:100%;background:linear-gradient(90deg,#2fa35a,#f2b705 70%,#d1452f);}
+.toggles label{display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:13px;cursor:pointer;}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px;color:var(--ink-soft);}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;}
+.note{font-size:12px;color:var(--ink-soft);line-height:1.5;}
+.dqn{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px;}
+.dqn .now{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.dqn .now small{color:var(--ink-soft);font-size:12px;}
+.rule{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700;font-size:15px;color:#fff;background:#7d8791;transition:box-shadow .25s;}
+.rule.flash{box-shadow:0 0 0 4px var(--sel);}
+.dqn dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 10px;font-size:13px;}
+.dqn dt{color:var(--ink-soft);} .dqn dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
+.dqn dd.warn{color:var(--busy);}
+.log{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;}
+.log td{padding:3px 0;border-top:1px solid var(--line);} .log td:nth-child(2){text-align:center;color:var(--ink-soft);} .log td:last-child{text-align:right;font-weight:700;}
+.timeline{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;background:rgba(8,16,24,.66);color:#fff;padding:7px 12px;border-radius:8px;}
+.timeline input{flex:1;accent-color:#ffc400;}
+.timeline small{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px;}
+.hint{bottom:58px;}
+@media (max-width:900px){
+  body{overflow:auto;grid-template-rows:auto auto;}
+  .main{grid-template-columns:1fr;grid-template-rows:62vh auto;}
+  .side{border-left:0;border-top:1px solid var(--line);}
+  .kpis{display:none;}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>DQN 선석 배정 3D 시뮬레이션</h1>
+  <span class="test" style="background:#d9f2e3;color:#14532d;border-color:#7fc89b">학습된 DQN 모델 적용</span>
+  <div class="seg" id="scen"><button data-v="충격" aria-pressed="true">충격 (집중 도착)</button><button data-v="혼잡90" aria-pressed="false">혼잡 (이용률 90%)</button></div>
+  <div class="kpis">
+    <div>정박지 대기<b id="k1">-</b></div>
+    <div>작업 중 선석<b id="k2">-</b></div>
+    <div>평균 대기시간<b id="k3">-</b></div>
+    <div>출항 완료<b id="k4">-</b></div>
+  </div>
+  <div class="ctrl">
+    <button class="btn primary" id="play">일시정지</button>
+    <button class="btn" id="reset">재시작</button>
+    <div class="seg" id="speed" title="1초에 흐르는 시뮬레이션 시간"><button data-v="0.25" aria-pressed="false">15분/초</button><button data-v="0.5" aria-pressed="true">30분/초</button><button data-v="1" aria-pressed="false">1시간/초</button><button data-v="3" aria-pressed="false">3시간/초</button></div>
+    <div class="clock" id="clock">-</div>
+  </div>
+</header>
+<div class="main">
+  <div id="view">
+    <div class="hint">드래그: 회전 · 우클릭 드래그: 이동 · 휠: 확대 · 클릭: 장비·선박 선택</div>
+    <div class="timeline"><small id="tA">1일차</small><input type="range" id="slider" min="0" max="740" step="0.05" aria-label="시뮬레이션 시각"><small id="tB">31일차</small></div>
+  </div>
+  <aside class="side">
+    <section>
+      <h2>DQN 선석 배정</h2>
+      <div class="dqn">
+        <div class="now"><small>현재 배정 규칙</small><span class="rule" id="rule">선택 전</span></div>
+        <dl><dt>정박지 대기</dt><dd id="d1">-</dd><dt>작업 중 선석</dt><dd id="d2">-</dd><dt>누적 평균 대기시간</dt><dd id="d3">-</dd><dt>30일 전체 평균 대기</dt><dd id="d4">-</dd></dl>
+        <table class="log"><tbody id="log"></tbody></table>
+      </div>
+    </section>
+    <section>
+      <h2>Camera</h2>
+      <div class="list" id="cams" role="radiogroup" aria-label="카메라 시점">
+        <button class="opt" role="radio" data-cam="main" aria-checked="true">Main Camera</button>
+        <button class="opt" role="radio" data-cam="persp" aria-checked="false">Perspective View</button>
+        <button class="opt" role="radio" data-cam="sea" aria-checked="false">From the Sea</button>
+        <button class="opt" role="radio" data-cam="left" aria-checked="false">From the Left</button>
+        <button class="opt" role="radio" data-cam="right" aria-checked="false">From the Right</button>
+        <button class="opt" role="radio" data-cam="anchor" aria-checked="false">Anchorage (정박지)</button>
+      </div>
+    </section>
+    <section>
+      <h2>Equipment</h2>
+      <div class="list" id="equip" role="radiogroup" aria-label="장비 및 시설물"></div>
+    </section>
+    <section class="info" id="info" aria-live="polite"></section>
+    <section class="toggles">
+      <h3>표시</h3>
+      <label><input type="checkbox" id="tWork" checked> QC·YC 작업 위치</label>
+      <label><input type="checkbox" id="tBlock" checked> 야드 블록 적치 현황</label>
+      <label><input type="checkbox" id="tBerth" checked> 선박 정보 라벨</label>
+    </section>
+    <section>
+      <h3>배정 규칙 색상</h3>
+      <div class="legend"><span><i style="background:#7d8791"></i>FCFS</span><span><i style="background:#1e7fe0"></i>소물량 우선</span><span><i style="background:#1f9d55"></i>HRRN</span><span><i style="background:#ffc400"></i>선택된 대상</span></div>
+    </section>
+    <p class="note">선박 도착 시각·물량·선석 배정은 HJNC 데이터로 구축한 가상 항만에서 학습된 DQN이 배정한 결과(평가용 에피소드)를 재생한 것입니다. 크레인·트랙터 동작과 야드 적치는 이해를 돕기 위한 시각화 연출입니다.</p>
+  </aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// =====================================================================
+// 0. 데이터와 기본 설정 (단위: m, 시간: 시뮬레이션 시각[h])
+// =====================================================================
+const DATA = {"충격":{"seed":8,"FCFS":{"ships":[[4.654,4.654,31.441,0,1389],[17.17,17.17,26.682,1,180],[21.638,21.638,28.42,2,169],[48.749,48.749,75.889,3,2772],[55.574,55.574,67.357,1,1144],[58.129,58.129,89.578,2,3822],[67.548,67.548,99.651,0,1663],[68.161,68.161,106.802,1,3141],[68.395,75.889,96.773,3,931],[73.13,89.578,102.248,2,271],[75.202,96.773,109.153,3,553],[78.208,99.651,108.307,0,824],[78.916,102.248,123.232,2,2462],[84.836,106.802,127.695,1,2515],[100.953,108.307,128.205,0,1118],[107.881,109.153,146.737,3,2926],[109.328,123.232,144.38,2,1455],[111.799,127.695,137.36,1,546],[118.921,128.205,165.625,0,1871],[145.417,145.417,174.429,1,1504],[153.747,153.747,167.093,2,839],[154.147,154.147,180.473,3,2501],[158.968,165.625,188.978,0,1596],[163.43,167.093,187.145,2,1652],[163.523,174.429,231.155,1,7889],[169.254,180.473,198.375,3,998],[171.525,187.145,197.341,2,180],[172.79,188.978,231.388,0,4894],[186.056,197.341,209.325,2,1749],[194.081,198.375,214.516,3,2849],[205.673,209.325,230.618,2,511],[207.464,214.516,226.377,3,1628],[210.059,226.377,250.942,3,1913],[213.593,230.618,249.015,2,1208],[215.374,231.155,255.594,1,2189],[221.41,231.388,240.225,0,316],[229.515,240.225,261.597,0,1026],[254.235,254.235,268.676,2,619],[266.482,266.482,296.679,3,3926],[267.226,267.226,296.688,1,5906],[283.348,283.348,296.03,0,734],[287.563,287.563,299.15,2,794],[308.196,308.196,318.828,0,1088],[310.583,310.583,356.191,3,4999],[316.291,316.291,350.344,1,3069],[335.122,335.122,348.616,2,209],[346.245,346.245,361.35,0,874],[355.175,355.175,375.448,2,2045],[360.924,360.924,376.229,1,253],[362.431,362.431,411.442,3,4649],[382.068,382.068,421.094,0,1534],[394.421,394.421,429.132,2,3164],[406.956,406.956,415.071,1,292],[422.104,422.104,442.475,3,931],[426.333,426.333,472.871,1,2065],[431.688,431.688,453.239,0,1683],[431.817,431.817,442.767,2,394],[434.836,442.475,477.818,3,5309],[441.927,442.767,462.888,2,289],[442.808,453.239,471.036,0,1539],[449.078,462.888,472.165,2,141],[449.894,471.036,506.805,0,3674],[450.711,472.165,485.599,2,1887],[453.794,472.871,491.263,1,1717],[454.742,477.818,511.068,3,6392],[455.789,485.599,500.934,2,1083],[455.891,491.263,534.051,1,4299],[457.777,500.934,521.114,2,919],[459.063,506.805,524.647,0,1761],[459.816,511.068,542.342,3,2338],[460.34,521.114,538.195,2,1597],[461.291,524.647,532.764,0,717],[462.196,532.764,591.661,0,6253],[462.821,534.051,547.155,1,753],[465.514,538.195,580.442,2,4949],[473.124,542.342,549.239,3,1048],[481.549,547.155,558.915,1,278],[490.028,549.239,561.705,3,360],[506.328,558.915,573.353,1,644],[520.716,561.705,581.612,3,790],[521.969,573.353,590.736,1,1601],[528.501,580.442,609.054,2,808],[529.413,581.612,632.212,3,4807],[529.817,590.736,604.77,1,394],[533.409,591.661,611.851,0,5510],[533.977,604.77,618.613,1,2588],[539.47,609.054,633.735,2,937],[539.914,611.851,658.759,0,4985],[541.428,618.613,633.666,1,295],[558.124,632.212,644.227,3,661],[575.289,633.666,655.512,1,2072],[580.395,633.735,657.634,2,1623],[580.817,644.227,665.61,3,2807],[586.514,655.512,702.514,1,3315],[589.022,657.634,665.126,2,203],[591.521,658.759,686.789,0,2580],[628.745,665.126,677.053,2,558],[633.348,665.61,676.957,3,116],[647.965,676.957,693.292,3,243],[667.272,677.053,691.021,2,1616],[680.266,686.789,700.588,0,386],[686.841,691.021,703.534,2,399],[687.954,693.292,707.564,3,226],[692.097,700.588,712.434,0,380],[704.164,704.164,714.6,1,420],[705.303,705.303,717.265,2,113],[718.641,718.641,739.306,3,618]],"dec":[],"mean":22.63,"cost":33.22},"DQN":{"ships":[[4.654,4.654,31.441,0,1389],[17.17,17.17,26.682,1,180],[21.638,21.638,28.42,2,169],[48.749,48.749,75.889,3,2772],[55.574,55.574,67.357,1,1144],[58.129,58.129,89.578,2,3822],[67.548,67.548,99.651,0,1663],[68.161,68.161,106.802,1,3141],[68.395,75.889,96.773,3,931],[73.13,96.773,109.443,3,271],[75.202,98.234,110.614,2,553],[78.208,89.578,98.234,2,824],[78.916,99.651,120.635,0,2462],[84.836,106.802,127.695,1,2515],[100.953,109.443,129.341,3,1118],[107.881,110.614,148.198,2,2926],[109.328,127.695,148.843,1,1455],[111.799,120.635,130.3,0,546],[118.921,129.341,166.761,3,1871],[145.417,145.417,174.429,0,1504],[153.747,153.747,167.093,2,839],[154.147,154.147,180.473,1,2501],[158.968,166.761,190.114,3,1596],[163.43,167.093,187.145,2,1652],[163.523,190.114,246.841,3,7889],[169.254,180.473,198.375,1,998],[171.525,174.429,184.624,0,180],[172.79,184.624,227.034,0,4894],[186.056,187.145,199.13,2,1749],[194.081,198.375,214.516,1,2849],[205.673,205.673,226.965,2,511],[207.464,226.965,238.827,2,1628],[210.059,227.034,251.598,0,1913],[213.593,214.516,232.913,1,1208],[215.374,238.827,263.265,2,2189],[221.41,232.913,241.75,1,316],[229.515,241.75,263.123,1,1026],[254.235,254.235,268.676,3,619],[266.482,266.482,296.679,0,3926],[267.226,267.226,296.688,1,5906],[283.348,283.348,296.03,2,734],[287.563,287.563,299.15,3,794],[308.196,308.196,318.828,2,1088],[310.583,310.583,356.191,0,4999],[316.291,316.291,350.344,1,3069],[335.122,335.122,348.616,3,209],[346.245,346.245,361.35,2,874],[355.175,355.175,375.448,3,2045],[360.924,360.924,376.229,1,253],[362.431,362.431,411.442,0,4649],[382.068,382.068,421.094,2,1534],[394.421,394.421,429.132,3,3164],[406.956,406.956,415.071,1,292],[422.104,422.104,442.475,0,931],[426.333,426.333,472.871,1,2065],[431.688,431.688,453.239,2,1683],[431.817,431.817,442.767,3,394],[434.836,442.767,478.109,3,5309],[441.927,442.475,462.596,0,289],[442.808,470.633,488.431,2,1539],[449.078,453.239,462.516,2,141],[449.894,501.534,537.303,2,3674],[450.711,472.871,486.305,1,1887],[453.794,482.776,501.168,0,1717],[454.742,510.283,543.534,1,6392],[455.789,478.109,493.444,3,1083],[455.891,570.602,613.391,1,4299],[457.777,462.596,482.776,0,919],[459.063,493.444,511.286,3,1761],[459.816,551.337,582.611,2,2338],[460.34,493.202,510.283,1,1597],[461.291,462.516,470.633,2,717],[462.196,643.061,701.958,3,6253],[462.821,488.431,501.534,2,753],[465.514,645.342,687.588,0,4949],[473.124,486.305,493.202,1,1048],[481.549,501.168,512.928,0,278],[490.028,511.286,523.752,3,360],[506.328,512.928,527.366,0,644],[520.716,523.752,543.658,3,790],[521.969,527.366,544.749,0,1601],[528.501,543.658,572.27,3,808],[529.413,572.27,622.871,3,4807],[529.817,537.303,551.337,2,394],[533.409,622.871,643.061,3,5510],[533.977,569.43,583.273,0,2588],[539.47,544.749,569.43,0,937],[539.914,646.466,693.374,2,4985],[541.428,543.534,558.587,1,295],[558.124,558.587,570.602,1,661],[575.289,583.273,605.119,0,2072],[580.395,582.611,606.51,2,1623],[580.817,612.612,633.994,0,2807],[586.514,613.391,660.393,1,3315],[589.022,605.119,612.612,0,203],[591.521,606.51,634.54,2,2580],[628.745,634.54,646.466,2,558],[633.348,633.994,645.342,0,116],[647.965,660.393,676.727,1,243],[667.272,676.727,690.696,1,1616],[680.266,687.588,701.387,0,386],[686.841,701.387,713.9,0,399],[687.954,690.696,704.968,1,226],[692.097,693.374,705.22,2,380],[704.164,704.164,714.6,3,420],[705.303,705.303,717.265,1,113],[718.641,718.641,739.306,2,618]],"dec":[[75.889,0,3],[89.578,2,5],[96.773,2,4],[98.234,2,3],[99.651,2,2],[106.802,2,2],[109.443,1,3],[110.614,2,2],[120.635,2,3],[127.695,2,2],[166.761,1,3],[167.093,1,2],[174.429,1,4],[180.473,2,3],[184.624,1,2],[187.145,1,2],[214.516,1,3],[226.965,2,4],[227.034,2,3],[232.913,1,3],[238.827,2,2],[442.475,1,2],[453.239,1,4],[462.516,1,13],[462.596,1,12],[470.633,2,13],[472.871,2,12],[478.109,2,12],[482.776,2,12],[486.305,2,11],[488.431,2,10],[493.202,2,10],[493.444,2,9],[501.168,2,8],[501.534,2,7],[510.283,2,7],[511.286,2,6],[512.928,1,5],[523.752,1,6],[527.366,1,5],[537.303,1,9],[543.534,1,11],[543.658,1,10],[544.749,1,9],[551.337,1,8],[558.587,1,8],[569.43,1,7],[570.602,1,6],[572.27,1,5],[582.611,1,7],[583.273,1,6],[605.119,1,8],[606.51,1,7],[612.612,1,6],[613.391,1,5],[622.871,2,4],[633.994,1,5],[634.54,1,4],[643.061,0,3],[645.342,2,2],[687.588,2,2],[690.696,1,2],[693.374,1,2]],"mean":16.13,"cost":23.15},"peak":453.79},"혼잡90":{"seed":13,"FCFS":{"ships":[[9.969,9.969,38.013,0,2790],[18.232,18.232,41.109,1,1432],[27.581,27.581,61.633,2,3468],[27.79,27.79,44.77,3,512],[28.693,38.013,74.435,0,4012],[34.051,41.109,50.428,1,316],[41.126,44.77,117.663,3,8425],[41.155,50.428,77.58,1,2765],[45.567,61.633,90.923,2,1237],[55.298,74.435,88.141,0,858],[58.412,77.58,87.013,1,12],[68.573,87.013,111.931,1,2938],[68.859,88.141,110.265,0,1001],[73.556,90.923,127.687,2,2997],[75.023,110.265,136.881,0,2009],[78.682,111.931,125.733,1,1830],[86.604,117.663,126.749,3,905],[87.743,125.733,144.446,1,1302],[108.641,126.749,164.061,3,3287],[111.055,127.687,148.628,2,645],[113.834,136.881,146.63,0,1310],[120.053,144.446,164.697,1,1967],[122.343,146.63,153.381,0,402],[127.578,148.628,204.248,2,10592],[134.126,153.381,169.925,0,1389],[135.721,164.061,182.629,3,739],[148.627,164.697,181.01,1,1634],[149.876,169.925,177.189,0,15],[150.971,177.189,186.625,0,225],[151.501,181.01,213.027,1,1981],[156.039,182.629,219.205,3,1264],[161.46,186.625,193.174,0,264],[165.774,193.174,219.109,0,3069],[166.242,204.248,225.78,2,2495],[175.34,213.027,240.724,1,1604],[178.653,219.109,245.162,0,2175],[179.487,219.205,242.758,3,860],[181.3,225.78,258.791,2,5819],[194.725,240.724,251.539,1,276],[195.312,242.758,273.159,3,4161],[199.557,245.162,252.339,0,181],[199.755,251.539,268.339,1,1376],[204.636,252.339,259.405,0,201],[207.175,258.791,289.999,2,1053],[213.133,259.405,276.558,0,954],[215.453,268.339,299.992,1,5530],[223.637,273.159,289.312,3,1682],[233.625,276.558,295.808,0,328],[246.208,289.312,302.275,3,965],[249.613,289.999,317.741,2,2106],[251.396,295.808,330.078,0,3097],[257.459,299.992,339.441,1,3002],[261.448,302.275,327.409,3,1834],[262.953,317.741,346.342,2,3433],[272.315,327.409,350.655,3,3032],[281.346,330.078,338.872,0,1025],[281.413,338.872,365.208,0,2821],[282.495,339.441,361.751,1,1962],[283.938,346.342,361.93,2,1346],[285.939,350.655,367.992,3,1452],[303.899,361.751,373.993,1,1430],[305.529,361.93,403.179,2,1856],[307.264,365.208,375.05,0,400],[308.702,367.992,382.579,3,1791],[318.878,373.993,394.407,1,2494],[321.255,375.05,389.034,0,911],[323.169,382.579,403.363,3,1176],[326.399,389.034,393.292,0,29],[332.333,393.292,415.692,0,1590],[339.981,394.407,402.591,1,147],[342.231,402.591,421.062,1,1677],[342.333,403.179,417.883,2,256],[358.516,403.363,451.414,3,4561],[362.26,415.692,423.481,0,100],[384.73,417.883,426.753,2,16],[385.896,421.062,450.1,1,1110],[388.003,423.481,439.543,0,220],[394.985,426.753,464.524,2,3124],[400.551,439.543,449.49,0,140],[408.202,449.49,472.539,0,1262],[409.883,450.1,463.278,1,409],[418.512,451.414,464.234,3,990],[424.362,463.278,476.435,1,1439],[452.808,464.234,484.816,3,1334],[461.865,464.524,477.733,2,422],[463.822,472.539,511.357,0,2769],[488.831,488.831,503.974,1,1371],[492.358,492.358,535.208,2,2926],[497.423,497.423,516.081,3,1895],[502.03,503.974,535.504,1,1926],[520.042,520.042,540.382,0,1281],[524.602,524.602,538.336,3,1186],[531.381,535.208,547.91,2,1292],[543.368,543.368,557.003,1,815],[547.753,547.753,563.044,3,1207],[553.269,553.269,568.431,0,350],[558.5,558.5,585.393,2,3894],[563.699,563.699,579.107,1,2485],[567.687,567.687,580.773,3,656],[569.871,569.871,587.281,0,64],[587.015,587.015,606.41,1,394],[591.556,591.556,616.898,3,3476],[602.984,602.984,619.44,2,1418],[628.632,628.632,651.871,0,1903],[647.708,647.708,664.053,1,1773],[654.305,654.305,667.515,3,833],[657.216,657.216,668.571,2,533],[671.35,671.35,689.74,0,2648],[687.155,687.155,698.082,1,678],[697.742,697.742,711.454,3,1107],[701.376,701.376,713.3,2,322],[702.837,702.837,715.367,0,1466],[704.336,704.336,718.475,1,737],[705.45,711.454,726.23,3,1775],[709.411,713.3,722.181,2,389],[715.303,715.367,725.565,0,881]],"dec":[],"mean":26.55,"cost":37.58},"DQN":{"ships":[[9.969,9.969,38.013,0,2790],[18.232,18.232,41.109,1,1432],[27.581,27.581,61.633,2,3468],[27.79,27.79,44.77,3,512],[28.693,41.109,77.53,1,4012],[34.051,38.013,47.333,0,316],[41.126,71.922,144.815,3,8425],[41.155,44.77,71.922,3,2765],[45.567,47.333,76.623,0,1237],[55.298,71.065,84.772,2,858],[58.412,61.633,71.065,2,12],[68.573,104.146,129.064,1,2938],[68.859,76.623,98.747,0,1001],[73.556,107.659,144.423,2,2997],[75.023,77.53,104.146,1,2009],[78.682,84.772,98.573,2,1830],[86.604,98.573,107.659,2,905],[87.743,98.747,117.46,0,1302],[108.641,117.46,154.772,0,3287],[111.055,135.815,156.756,1,645],[113.834,144.815,154.564,3,1310],[120.053,161.828,182.079,3,1967],[122.343,129.064,135.815,1,402],[127.578,437.909,493.528,0,10592],[134.126,164.208,180.752,0,1389],[135.721,144.423,162.991,2,739],[148.627,169.54,185.853,2,1634],[149.876,154.564,161.828,3,15],[150.971,154.772,164.208,0,225],[151.501,185.853,217.87,2,1981],[156.039,156.756,193.333,1,1264],[161.46,162.991,169.54,2,264],[165.774,243.828,269.763,0,3069],[166.242,222.296,243.828,0,2495],[175.34,182.079,209.776,3,1604],[178.653,193.333,219.387,1,2175],[179.487,180.752,204.305,0,860],[181.3,377.011,410.022,2,5819],[194.725,211.481,222.296,0,276],[195.312,374.511,404.912,0,4161],[199.557,204.305,211.481,0,181],[199.755,219.387,236.187,1,1376],[204.636,209.776,216.843,3,201],[207.175,217.87,249.077,2,1053],[213.133,216.843,233.995,3,954],[215.453,442.382,474.035,3,5530],[223.637,236.187,252.34,1,1682],[233.625,233.995,253.245,3,328],[246.208,249.077,262.041,2,965],[249.613,252.34,280.082,1,2106],[251.396,253.245,287.515,3,3097],[257.459,269.763,309.211,0,3002],[261.448,262.041,287.175,2,1834],[262.953,359.811,388.412,3,3433],[272.315,280.082,303.327,1,3032],[281.346,287.175,295.969,2,1025],[281.413,303.327,329.663,1,2821],[282.495,303.103,325.413,3,1962],[283.938,287.515,303.103,3,1346],[285.939,295.969,313.307,2,1452],[303.899,313.307,325.549,2,1430],[305.529,333.921,375.17,1,1856],[307.264,309.211,319.053,0,400],[308.702,319.053,333.639,0,1791],[318.878,339.397,359.811,3,2494],[321.255,325.413,339.397,3,911],[323.169,325.549,346.333,2,1176],[326.399,329.663,333.921,1,29],[332.333,333.639,356.039,0,1590],[339.981,346.333,354.516,2,147],[342.231,356.039,374.511,0,1677],[342.333,354.516,369.221,2,256],[358.516,375.17,423.221,1,4561],[362.26,369.221,377.011,2,100],[384.73,388.412,397.282,3,16],[385.896,413.344,442.382,3,1110],[388.003,397.282,413.344,3,220],[394.985,423.221,460.991,1,3124],[400.551,404.912,414.859,0,140],[408.202,414.859,437.909,0,1262],[409.883,410.022,423.201,2,409],[418.512,423.201,436.021,2,990],[424.362,436.021,449.178,2,1439],[452.808,452.808,473.39,2,1334],[461.865,461.865,475.073,1,422],[463.822,473.39,512.208,2,2769],[488.831,488.831,503.974,3,1371],[492.358,492.358,535.208,1,2926],[497.423,497.423,516.081,0,1895],[502.03,503.974,535.504,3,1926],[520.042,520.042,540.382,2,1281],[524.602,524.602,538.336,0,1186],[531.381,535.208,547.91,1,1292],[543.368,543.368,557.003,3,815],[547.753,547.753,563.044,0,1207],[553.269,553.269,568.431,2,350],[558.5,558.5,585.393,1,3894],[563.699,563.699,579.107,3,2485],[567.687,567.687,580.773,0,656],[569.871,569.871,587.281,2,64],[587.015,587.015,606.41,3,394],[591.556,591.556,616.898,0,3476],[602.984,602.984,619.44,1,1418],[628.632,628.632,651.871,2,1903],[647.708,647.708,664.053,3,1773],[654.305,654.305,667.515,0,833],[657.216,657.216,668.571,1,533],[671.35,671.35,689.74,2,2648],[687.155,687.155,698.082,3,678],[697.742,697.742,711.454,0,1107],[701.376,701.376,713.3,1,322],[702.837,702.837,715.367,2,1466],[704.336,704.336,718.475,3,737],[705.45,711.454,726.23,0,1775],[709.411,713.3,722.181,1,389],[715.303,715.367,725.565,2,881]],"dec":[[38.013,1,2],[44.77,2,2],[47.333,1,2],[61.633,1,3],[71.065,1,4],[71.922,2,3],[76.623,1,4],[77.53,1,3],[84.772,1,3],[98.573,2,4],[98.747,1,3],[104.146,2,2],[117.46,0,3],[129.064,1,5],[135.815,1,6],[144.423,1,5],[144.815,1,4],[154.564,1,7],[154.772,1,6],[156.756,1,6],[161.828,2,6],[162.991,1,5],[164.208,2,4],[169.54,1,5],[180.752,1,7],[182.079,1,7],[185.853,1,6],[193.333,1,5],[204.305,1,8],[209.776,1,9],[211.481,1,8],[216.843,1,9],[217.87,1,8],[219.387,1,7],[222.296,1,6],[233.995,1,7],[236.187,1,6],[243.828,1,5],[249.077,1,5],[252.34,1,6],[253.245,1,5],[262.041,1,6],[269.763,1,6],[280.082,1,6],[287.175,1,10],[287.515,1,9],[295.969,1,8],[303.103,1,7],[303.327,1,6],[309.211,1,9],[313.307,1,8],[319.053,1,8],[325.413,1,9],[325.549,1,8],[329.663,1,8],[333.639,1,8],[333.921,1,7],[339.397,1,6],[346.333,1,8],[354.516,1,7],[356.039,1,6],[359.811,1,6],[369.221,1,6],[374.511,1,5],[375.17,1,4],[377.011,2,3],[388.412,1,5],[397.282,1,5],[404.912,1,5],[410.022,1,6],[413.344,1,5],[414.859,1,4],[423.201,1,4],[423.221,1,3],[436.021,1,3],[437.909,0,2],[711.454,2,2]],"mean":17.13,"cost":26.25},"peak":697.74}};        // 가상 항만 평가용 에피소드에서 학습된 DQN이 배정한 결과
+const RULES = ["FCFS", "소물량 우선", "HRRN"], RULE_COL = ["#7d8791", "#1e7fe0", "#1f9d55"];
+const C = { L: 12.2, W: 2.44, H: 2.59 };
+const N_BERTH = 4, BERTH_LEN = 280, BERTH_X = b => -420 + b * BERTH_LEN;
+const BLOCK_ROWS = ["A", "B", "C", "D"], BLOCK_Z = [110, 155, 200, 245], BLOCK_X = [-470, -160, 150];
+const BAYS = 19, ROWS = 6, TIERS = 5, ROW_P = 2.8, BAY_P = 12.6;
+const QC_LAND_Z = 24, LANE_Z = 66;
+const PALETTE = [0xe53935, 0x1e88e5, 0x43a047, 0xfdd835, 0xfb8c00, 0x8e24aa, 0x00acc1, 0xf5f5f5, 0x283593, 0xd81b60, 0x6d4c41, 0x26a69a].map(c => new THREE.Color(c));
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = arr => arr[(rnd() * arr.length) | 0];
+const SEA_IN = [1700, -700], SEA_OUT = [1700, -420];
+const SLOT = k => { const r = Math.floor(k / 4), c = k % 4; return [-330 + c * 300, -250 - r * 78]; };   // 정박지 4×4
+
+// =====================================================================
+// 1. 렌더러·카메라
+// =====================================================================
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 9000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.485; controls.minDistance = 25; controls.maxDistance = 2600;
+
+function canvasTex(w, h, draw, repeat) {
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+// 하늘
+scene.background = canvasTex(4, 512, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, "#1f5fa8"); gr.addColorStop(0.55, "#5b9ad6"); gr.addColorStop(0.8, "#a9cdef"); gr.addColorStop(1, "#d8e8f5");
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+scene.fog = new THREE.Fog(0xb9d3ec, 1800, 5200);
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x3a3f35, 0.55));
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.25);
+sun.position.set(-500, 900, 450); sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -750, right: 750, top: 600, bottom: -600, near: 100, far: 2600 });
+sun.shadow.bias = -0.0004; scene.add(sun); scene.add(sun.target); sun.target.position.set(0, 0, 80);
+
+// 재질
+const ribTex = canvasTex(256, 64, (g, w, h) => {
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) { g.fillStyle = "rgba(0,0,0,.16)"; g.fillRect(x, 0, 3, h); g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(x + 4, 0, 1, h); }
+  g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+});
+const waterTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = "#0d4c86"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) {
+    const x = Math.random() * w, y = Math.random() * h, l = 8 + Math.random() * 22;
+    g.strokeStyle = Math.random() < .55 ? `rgba(120,185,235,${.12 + Math.random() * .2})` : `rgba(4,32,66,${.18 + Math.random() * .2})`;
+    g.lineWidth = 1 + Math.random() * 1.4; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 2.5, x + l, y); g.stroke();
+  }
+}, [40, 40]);
+const asphalt = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = "#53575c"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16000; i++) { const v = 60 + Math.random() * 50 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+}, [60, 30]);
+const M = {
+  water: new THREE.MeshPhongMaterial({ map: waterTex, shininess: 120, specular: 0x6f9fc8 }),
+  ground: new THREE.MeshLambertMaterial({ map: asphalt }),
+  apron: new THREE.MeshLambertMaterial({ color: 0x8d9297 }),
+  quayEdge: new THREE.MeshLambertMaterial({ color: 0x2a2d31 }),
+  yellow: new THREE.MeshBasicMaterial({ color: 0xffc928 }),
+  white: new THREE.MeshBasicMaterial({ color: 0xf2f2ee }),
+  qc: new THREE.MeshLambertMaterial({ color: 0xd32f2f }),
+  qcWhite: new THREE.MeshLambertMaterial({ color: 0xf4f4f2 }),
+  bogie: new THREE.MeshLambertMaterial({ color: 0xffb300 }),
+  yc: new THREE.MeshLambertMaterial({ color: 0x1565c0 }),
+  tire: new THREE.MeshLambertMaterial({ color: 0x1b1b1b }),
+  dark: new THREE.MeshLambertMaterial({ color: 0x2c3036 }),
+  cont: new THREE.MeshLambertMaterial({ map: ribTex }),
+  house: new THREE.MeshLambertMaterial({ color: 0xf7f7f3 }),
+  glass: new THREE.MeshLambertMaterial({ color: 0x1d2f42 }),
+  funnel: new THREE.MeshLambertMaterial({ color: 0xc62828 }),
+  deck: new THREE.MeshLambertMaterial({ color: 0x55606a }),
+  truck: new THREE.MeshLambertMaterial({ color: 0xf9a825 }),
+  hill: new THREE.MeshLambertMaterial({ color: 0x3f6b3a }),
+  city: new THREE.MeshLambertMaterial({ color: 0x8fa3b7 }),
+  rock: new THREE.MeshLambertMaterial({ color: 0x8a8577 }),
+  marker: new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.55, depthWrite: false }),
+};
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+function box(mat, sx, sy, sz, x, y, z, parent, cast = true) {
+  const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
+}
+function beam(mat, a, b, t, parent) {         // 두 점을 잇는 각재(가새)
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(BOX, mat); m.scale.set(t, t, len);
+  m.position.copy(a).addScaledVector(d, 0.5); m.lookAt(b); m.castShadow = true; parent.add(m); return m;
+}
+function textCanvas(lines, opts = {}) {
+  const fs = opts.size || 54, pad = 20, lh = fs * 1.25;
+  const tmp = document.createElement("canvas").getContext("2d");
+  tmp.font = `700 ${fs}px "IBM Plex Sans KR", sans-serif`;
+  const w = Math.ceil(Math.max(...lines.map(l => tmp.measureText(l).width))) + pad * 2, h = Math.ceil(lh * lines.length + pad * 1.2);
+  return canvasTex(w, h, (g) => {
+    if (opts.bg) { g.fillStyle = opts.bg; g.beginPath(); g.roundRect ? g.roundRect(0, 0, w, h, 16) : g.rect(0, 0, w, h); g.fill(); }
+    if (opts.border) { g.strokeStyle = opts.border; g.lineWidth = 5; g.strokeRect(3, 3, w - 6, h - 6); }
+    lines.forEach((l, i) => {
+      g.font = `${i === 0 ? 700 : 500} ${i === 0 ? fs : fs * 0.82}px "IBM Plex Sans KR", sans-serif`;
+      g.fillStyle = i === 0 ? (opts.color || "#fff") : (opts.color2 || "#dfe7ee"); g.textBaseline = "middle";
+      g.fillText(l, pad, pad * 0.6 + lh * (i + 0.5));
+    });
+  });
+}
+function sprite(lines, width, opts) {
+  const tex = textCanvas(lines, opts);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
+  s.scale.set(width, width * tex.image.height / tex.image.width, 1); s.renderOrder = 10;
+  s.userData.w0 = width; s.userData.ar = tex.image.height / tex.image.width; SPRITES.push(s); return s;
+}
+const SPRITES = [];
+const _wp = new THREE.Vector3();
+function fitSprites() {           // 가까이서 볼 때 라벨이 화면을 덮지 않도록 크기 제한
+  for (const s of SPRITES) {
+    s.getWorldPosition(_wp); const d = _wp.distanceTo(camera.position);
+    const w = Math.min(s.userData.w0, d * 0.05 * (s.userData.w0 / 30) + 2);
+    s.scale.set(w, w * s.userData.ar, 1);
+  }
+}
+function setSprite(s, lines, width, opts) {
+  s.material.map.dispose(); const tex = textCanvas(lines, opts); s.material.map = tex; s.material.needsUpdate = true;
+  s.userData.w0 = width; s.userData.ar = tex.image.height / tex.image.width;
+}
+function paint(text, x, z, w, rotY = 0, color = "rgba(255,255,255,.92)") {
+  const tex = textCanvas([text], { color, size: 90 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * tex.image.height / tex.image.width), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.set(-Math.PI / 2, 0, rotY); m.position.set(x, 2.08, z); scene.add(m); return m;
+}
+
+// =====================================================================
+// 2. 정적 환경 (바다·부지·도로·원경)
+// =====================================================================
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), M.water);
+sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.2, -1500); sea.receiveShadow = true; scene.add(sea);
+box(M.ground, 1500, 4, 520, 0, 0, 260, scene, false);                        // 부지 (윗면 y=2)
+box(M.apron, 1500, 0.08, 62, 0, 2.03, 31, scene, false);                     // 안벽 에이프런
+box(M.quayEdge, 1500, 5.5, 2.2, 0, -0.6, 0.2, scene, false);                 // 안벽 끝
+for (let x = -740; x <= 740; x += 14) box(M.tire, 1.6, 1.2, 1.6, x, 2.6, 1.6, scene, false);       // 계선주
+for (const z of [6, 36]) box(M.dark, 1500, 0.25, 0.9, 0, 2.1, z, scene, false);                   // QC 레일
+for (let x = -740; x <= 740; x += 18) { box(M.white, 9, 0.02, 0.5, x, 2.09, 50, scene, false); box(M.white, 9, 0.02, 0.5, x + 9, 2.09, 56, scene, false); }
+for (const z of [62, 72]) box(M.yellow, 1500, 0.02, 0.9, 0, 2.09, z, scene, false);              // 주 도로 경계
+for (const x of [-520, -195, 115, 425]) { box(M.yellow, 0.9, 0.02, 230, x - 8, 2.09, 185, scene, false); box(M.yellow, 0.9, 0.02, 230, x + 8, 2.09, 185, scene, false); }
+// 원경: 산과 도시, 방파제
+for (let i = 0; i < 9; i++) {
+  const h = new THREE.Mesh(new THREE.ConeGeometry(260 + rnd() * 260, 120 + rnd() * 180, 7), M.hill);
+  h.position.set(-2600 + i * 650 + rnd() * 200, 40, -2700 - rnd() * 500); h.scale.z = 0.5; scene.add(h);
+}
+for (let i = 0; i < 70; i++) { const w = 30 + rnd() * 50, hh = 40 + rnd() * 160; box(M.city, w, hh, w, 900 + rnd() * 1500, hh / 2, 700 + rnd() * 900, scene, false); }
+box(M.rock, 1400, 10, 26, -300, 1, -900, scene, false);
+const lighthouse = new THREE.Mesh(new THREE.CylinderGeometry(6, 9, 40, 16), M.house); lighthouse.position.set(410, 22, -900); scene.add(lighthouse);
+const lhTop = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 8, 16), M.funnel); lhTop.position.set(410, 38, -900); scene.add(lhTop);
+
+function hullGeom(L, B, y0, y1) {
+  const s = new THREE.Shape(), bow = L * 0.16, r = B / 2;
+  s.moveTo(-L / 2 + 6, -r); s.lineTo(L / 2 - bow, -r);
+  s.bezierCurveTo(L / 2 - bow * 0.3, -r, L / 2, -r * 0.35, L / 2, 0);
+  s.bezierCurveTo(L / 2, r * 0.35, L / 2 - bow * 0.3, r, L / 2 - bow, r);
+  s.lineTo(-L / 2 + 6, r); s.quadraticCurveTo(-L / 2, r, -L / 2, r - 6); s.lineTo(-L / 2, -r + 6); s.quadraticCurveTo(-L / 2, -r, -L / 2 + 6, -r);
+  const g = new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); return g;
+}
+const QC_TOP = 48, BOOM_Y = 50;
+function buildQC(x, id) {
+  const g = new THREE.Group();
+  const legs = [[-9, 6], [9, 6], [-9, 36], [9, 36]];
+  legs.forEach(([lx, lz]) => { box(M.qc, 2.2, BOOM_Y - 4, 2.2, lx, (BOOM_Y - 4) / 2 + 2, lz, g); box(M.bogie, 6, 2.2, 3.2, lx, 3.1, lz, g); });
+  for (const lz of [6, 36]) { box(M.qc, 20, 2.4, 2.4, 0, BOOM_Y - 2, lz, g); box(M.qc, 20, 1.6, 1.6, 0, 20, lz, g); }
+  for (const lx of [-9, 9]) { box(M.qc, 2.2, 2.2, 30, lx, BOOM_Y - 2, 21, g); box(M.qc, 1.4, 1.4, 30, lx, 20, 21, g);
+    beam(M.qc, new THREE.Vector3(lx, 21, 7), new THREE.Vector3(lx, BOOM_Y - 3, 35), 1.0, g); }
+  box(M.qcWhite, 5, 3.6, 120, 0, BOOM_Y + 1.6, -18, g);                           // 붐 (바다 쪽 65m 돌출)
+  box(M.qc, 5.2, 0.8, 120, 0, BOOM_Y - 0.6, -18, g, false);
+  box(M.qcWhite, 14, 8, 14, 0, BOOM_Y + 7, 38, g);                                 // 기계실
+  for (const lx of [-4, 4]) { box(M.qc, 1.6, 26, 1.6, lx, BOOM_Y + 13, 20, g); box(M.qc, 1.6, 26, 1.6, lx, BOOM_Y + 13, 30, g); } // A프레임
+  beam(M.dark, new THREE.Vector3(0, BOOM_Y + 25, 22), new THREE.Vector3(0, BOOM_Y + 3, -72), 0.5, g);
+  beam(M.dark, new THREE.Vector3(0, BOOM_Y + 25, 28), new THREE.Vector3(0, BOOM_Y + 3, 60), 0.5, g);
+  const trolley = box(M.dark, 6, 3, 7, 0, BOOM_Y - 2.5, 0, g);
+  const cab = box(M.qcWhite, 3, 2.5, 3, 2.6, BOOM_Y - 5, 0, g);
+  const cable = box(M.dark, 0.35, 1, 0.35, 0, 30, 0, g, false);
+  const spreader = box(M.bogie, C.L + 0.6, 0.9, C.W + 0.8, 0, 20, 0, g);
+  const load = new THREE.Mesh(new THREE.BoxGeometry(C.L, C.H, C.W), new THREE.MeshLambertMaterial({ map: ribTex })); load.castShadow = true; g.add(load);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(7, 9, 36), M.marker); ring.rotation.x = -Math.PI / 2; ring.position.y = 2.3; g.add(ring);
+  const tag = sprite([id, "대기"], 34, { bg: "rgba(10,20,32,.8)" }); tag.position.set(0, BOOM_Y + 18, -18); g.add(tag);
+  g.position.set(x, 0, 0); scene.add(g);
+  g.userData = { kind: "qc" };
+  return { id, g, trolley, cab, cable, spreader, load, ring, tag, tz: QC_LAND_Z, hy: 30, state: "toShip", tState: 0, carrying: null, moves: 0 };
+}
+// =====================================================================
+// 3. 선석 표시
+// =====================================================================
+const berthMarks = [];
+const berths = [...Array(N_BERTH).keys()].map(b => {
+  const g = new THREE.Group(), x = BERTH_X(b);
+  box(M.yellow, 1.2, 0.03, 10, x - BERTH_LEN / 2 + 2, 2.1, 6, g, false); box(M.yellow, 1.2, 0.03, 10, x + BERTH_LEN / 2 - 2, 2.1, 6, g, false);
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(BERTH_LEN - 8, 3), new THREE.MeshBasicMaterial({ color: 0xffc928 }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(x, 2.1, 1.5); g.add(pad); scene.add(g);
+  paint(`BERTH ${b + 1}`, x, 44, 55);
+  return { id: `B${b + 1}`, b, x, g };
+});
+
+// =====================================================================
+// 4. 안벽크레인: 선석마다 2대
+// =====================================================================
+const qcs = [];
+berths.forEach(bt => [-55, 55].forEach(dx => {
+  const qc = buildQC(bt.x + dx, `QC-${String(qcs.length + 1).padStart(2, "0")}`);
+  qc.berth = bt.b; qc.idx = qcs.length; qc.g.userData.idx = qc.idx; qc.state = "idle"; qcs.push(qc);
+}));
+
+// =====================================================================
+// 5. 선박 (에피소드의 모든 선박을 미리 만들고, 시각에 따라 위치·적재량 갱신)
+// =====================================================================
+function buildShip(v, i) {
+  const L = Math.min(270, 170 + v / 45), B = Math.round(30 + L / 12), deckY = 13;
+  const g = new THREE.Group();
+  const hullCol = [0x1d2c44, 0x24313a, 0x173a5e, 0x2b2b30, 0x1f3b33][i % 5];
+  const lo = new THREE.Mesh(hullGeom(L, B, -8, 2), new THREE.MeshLambertMaterial({ color: 0xa32b25 })); lo.castShadow = true; g.add(lo);
+  const hi = new THREE.Mesh(hullGeom(L, B, 2, deckY), new THREE.MeshLambertMaterial({ color: hullCol })); hi.castShadow = true; g.add(hi);
+  box(M.deck, L - 20, 0.3, B - 3, -4, deckY + 0.1, 0, g, false);
+  const hx = -L / 2 + 24;
+  box(M.house, 13, 24, B * 0.82, hx, deckY + 12, 0, g); box(M.glass, 0.6, 3, B * 0.84, hx + 6.7, deckY + 21, 0, g, false);
+  box(M.house, 6, 1.5, B + 5, hx + 3, deckY + 24.5, 0, g); box(M.funnel, 6, 9, 6, hx - 8, deckY + 20, 0, g);
+  const x0 = hx + 11, x1 = L / 2 - L * 0.13;
+  const bays = Math.max(4, Math.floor((x1 - x0) / (C.L + 0.6))), rows = Math.floor((B - 4) / (C.W + 0.15)), tiers = 6;
+  const cap = bays * rows * tiers, N = Math.max(40, Math.min(cap, Math.round(v / 5)));
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(C.L, C.H, C.W), M.cont, N);
+  const m = new THREE.Matrix4(); let n = 0;
+  for (let k = 0; k < tiers && n < N; k++) for (let a = 0; a < bays && n < N; a++) for (let j = 0; j < rows && n < N; j++) {   // 아래 단부터 채움 → count를 줄이면 위 단부터 사라짐
+    m.makeTranslation(x0 + a * (C.L + 0.6) + C.L / 2, deckY + 0.3 + C.H / 2 + k * (C.H + 0.05), -B / 2 + 2 + j * (C.W + 0.15) + C.W / 2);
+    im.setMatrixAt(n, m); im.setColorAt(n, pick(PALETTE)); n++;
+  }
+  im.castShadow = true; g.add(im);
+  const tag = sprite([`#${i + 1}`], 44, { bg: "rgba(10,20,32,.82)" }); tag.position.set(0, 62, 0); g.add(tag);
+  g.visible = false; scene.add(g);
+  g.userData = { kind: "vessel", idx: i };
+  return { g, im, N, L, B, deckY, tag, tiersPerLayer: bays * rows };
+}
+
+let ships = [], decs = [], scen = "충격", T = 0, tEnd = 740;
+function loadScenario(name) {
+  ships.forEach(s => { s.obj.g.traverse(o => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); }); scene.remove(s.obj.g); });
+  scen = name; const d = DATA[name].DQN; seed = 11;
+  ships = d.ships.map((s, i) => ({ i, a: s[0], s: s[1], e: s[2], b: s[3], v: s[4], heading: Math.PI }));
+  const busy = new Array(16).fill(-1e9);
+  [...ships].sort((p, q) => p.a - q.a).forEach(sh => {
+    sh.slot = null;
+    if (sh.s - sh.a > 1e-6) { let k = busy.findIndex(t => t <= sh.a); if (k < 0) k = busy.indexOf(Math.min(...busy)); busy[k] = sh.s + 3; sh.slot = k; }
+  });
+  ships.forEach(sh => sh.obj = buildShip(sh.v, sh.i));
+  decs = d.dec;
+  tEnd = Math.max(...ships.map(s => s.e)) + 4;
+  $("slider").max = tEnd.toFixed(1); $("tB").textContent = dayLabel(tEnd).split(" ")[0];
+  T = name === "충격" ? Math.max(0, DATA[name].peak - 30) : 360;
+  $("d4").textContent = `${d.mean.toFixed(1)}시간`;
+  lastDec = -2; buildEquipList();
+}
+
+const smooth = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+function along(path, u) {
+  const seg = []; let tot = 0;
+  for (let i = 1; i < path.length; i++) { const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); seg.push(d); tot += d; }
+  let s = smooth(u) * tot;
+  for (let i = 0; i < seg.length; i++) {
+    if (s <= seg[i] || i === seg.length - 1) { const k = seg[i] ? s / seg[i] : 0, a = path[i], b = path[i + 1];
+      return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, Math.atan2(-(b[1] - a[1]), b[0] - a[0])]; }
+    s -= seg[i];
+  }
+}
+const angLerp = (a, b, k) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+const DOCK = 2.0, LEAVE = 2.5, ARRIVE = 3.0;   // 이동 연출 시간(h)
+const berthShip = new Array(N_BERTH).fill(null);
+function updateShips(t) {
+  berthShip.fill(null);
+  let waiting = 0;
+  for (const sh of ships) {
+    const o = sh.obj, bz = -(o.B / 2 + 3), bx = BERTH_X(sh.b);
+    const wait = sh.slot !== null ? SLOT(sh.slot) : [bx + 160, -150];
+    let pos = null, head = sh.heading; sh.mode = null;
+    if (t >= sh.a - ARRIVE && t < sh.a) { const p = along([SEA_IN, [1200, -640], wait], (t - (sh.a - ARRIVE)) / ARRIVE); pos = p; head = p[2]; sh.mode = "arrive"; }
+    else if (t >= sh.a && t < sh.s) { pos = wait; head = angLerp(sh.heading, Math.PI, 0.05); sh.mode = "wait"; waiting++; }
+    else if (t >= sh.s && t < sh.s + DOCK) { const u = (t - sh.s) / DOCK, p = along([wait, [bx + 170, -150], [bx, bz - 70], [bx, bz]], u);
+      pos = p; head = u < 0.65 ? p[2] : angLerp(p[2], 0, smooth((u - 0.65) / 0.35)); sh.mode = "dock"; }
+    else if (t >= sh.s + DOCK && t < sh.e) { pos = [bx, bz]; head = 0; sh.mode = "work"; berthShip[sh.b] = sh; }
+    else if (t >= sh.e && t < sh.e + LEAVE) { const u = (t - sh.e) / LEAVE, p = along([[bx, bz], [bx + 90, -140], [bx + 500, -330], SEA_OUT], u);
+      pos = p; head = u < 0.15 ? angLerp(0, p[2], u / 0.15) : p[2]; sh.mode = "leave"; }
+    if (!pos) { o.g.visible = false; continue; }
+    o.g.visible = true; sh.heading = head;
+    o.g.position.set(pos[0], 0, pos[1]); o.g.rotation.y = head;
+    let frac = 1;                                                // 하역 진행률에 따른 적재량 (전반 양하, 후반 선적)
+    if (sh.mode === "work") { const p = (t - sh.s - DOCK) / Math.max(0.1, sh.e - sh.s - DOCK); sh.prog = p; frac = p < 0.6 ? 1 - 0.85 * p / 0.6 : 0.15 + 0.5 * (p - 0.6) / 0.4; }
+    else if (sh.mode === "leave") frac = 0.65;
+    o.im.count = Math.max(0, Math.round(o.N * frac));
+    sh.topY = o.deckY + 0.3 + Math.ceil(o.im.count / o.tiersPerLayer) * (C.H + 0.05);
+  }
+  return waiting;
+}
+
+// =====================================================================
+// 6. 야드 블록과 야드크레인 YC
+// =====================================================================
+const blocks = [], ycs = [];
+BLOCK_ROWS.forEach((r, ri) => BLOCK_X.forEach((bx, ci) => {
+  const bz = BLOCK_Z[ri], id = `${r}${ci + 1}`;
+  const cap = BAYS * ROWS * TIERS;
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(C.L, C.H, C.W), M.cont, cap);
+  const slots = []; const m4 = new THREE.Matrix4(); let n = 0;
+  for (let i = 0; i < BAYS; i++) for (let j = 0; j < ROWS; j++) {
+    const h = Math.floor(rnd() * (TIERS + 0.4));
+    for (let k = 0; k < TIERS; k++) {
+      const p = new THREE.Vector3(bx + i * BAY_P + C.L / 2, 2 + C.H / 2 + k * (C.H + 0.03), bz + j * ROW_P + C.W / 2);
+      const on = k < h; const col = pick(PALETTE);
+      m4.compose(p, new THREE.Quaternion(), new THREE.Vector3(on ? 1 : 0, on ? 1 : 0, on ? 1 : 0)); im.setMatrixAt(n, m4); im.setColorAt(n, col);
+      slots.push({ n, p, i, j, k, on, on0: on }); n++;
+    }
+  }
+  im.castShadow = true; im.receiveShadow = true; scene.add(im);
+  const len = BAYS * BAY_P;
+  // 블록 경계선과 이름
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(len + 4, 0.1, ROWS * ROW_P + 4)), new THREE.LineBasicMaterial({ color: 0xffffff }));
+  outline.position.set(bx + len / 2 - 0.3, 2.1, bz + ROWS * ROW_P / 2 - 0.3); scene.add(outline);
+  paint(id, bx - 14, bz + 8, 16);
+  const laneZ = bz + ROWS * ROW_P + 4.5;
+  box(M.white, len, 0.02, 0.4, bx + len / 2, 2.09, laneZ + 3, scene, false);
+  const tag = sprite([id], 40, { bg: "rgba(10,20,32,.82)" }); tag.position.set(bx + len / 2, 30, bz + 8); scene.add(tag);
+  const block = { id, bx, bz, len, im, slots, cap, laneZ, tag, center: new THREE.Vector3(bx + len / 2, 0, bz + 9) };
+  im.userData = { kind: "block", idx: blocks.length };
+  blocks.push(block);
+  // YC (RTG) 1대
+  const yc = buildYC(block, `YC-${String(ycs.length + 1).padStart(2, "0")}`);
+  yc.idx = ycs.length; yc.g.userData.idx = yc.idx; block.yc = yc; ycs.push(yc);
+}));
+function buildYC(block, id) {
+  const g = new THREE.Group();
+  const z0 = block.bz - 3.5, z1 = block.laneZ + 3.5, span = z1 - z0, H = 21;
+  for (const lz of [z0, z1]) {
+    for (const lx of [-6, 6]) { box(M.yc, 1.6, H, 1.6, lx, H / 2 + 2, lz, g);
+      for (const tx of [-1.2, 1.2]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.9, 16), M.tire); t.rotation.x = Math.PI / 2; t.position.set(lx + tx, 3.1, lz); g.add(t); } }
+    box(M.yc, 14, 1.4, 2, 0, 3.6, lz, g); box(M.yc, 14, 1.8, 2, 0, H + 1.4, lz, g);
+    beam(M.yc, new THREE.Vector3(-6, 5, lz), new THREE.Vector3(6, H, lz), 0.6, g);
+  }
+  for (const lx of [-6, 6]) box(M.yc, 2, 2.2, span + 2, lx, H + 2.4, (z0 + z1) / 2, g);
+  const trolley = box(M.house, 8, 3, 6, 0, H + 4.4, z1 - 6, g);
+  const cable = box(M.dark, 0.3, 1, 0.3, 0, 12, z1 - 6, g, false);
+  const spreader = box(M.bogie, C.L + 0.4, 0.8, C.W + 0.6, 0, 14, z1 - 6, g);
+  const load = new THREE.Mesh(new THREE.BoxGeometry(C.L, C.H, C.W), new THREE.MeshLambertMaterial({ map: ribTex })); load.visible = false; load.castShadow = true; g.add(load);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(6, 7.5, 36), M.marker); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 2.3, (z0 + z1) / 2); g.add(ring);
+  const tag = sprite([id, "대기"], 26, { bg: "rgba(10,20,32,.8)" }); tag.position.set(0, H + 14, (z0 + z1) / 2); g.add(tag);
+  g.position.set(block.bx + 20, 0, 0); scene.add(g); g.userData = { kind: "yc" };
+  return { id, g, block, trolley, cable, spreader, load, ring, tag, H, z0, z1, x: block.bx + 20, tz: z1 - 6, hy: 14, state: "idle", queue: [], moves: 0 };
+}
+
+// =====================================================================
+// 7. 야드 트랙터 (선박 ↔ 야드 운송)
+// =====================================================================
+const trucks = [];
+function buildTruck(i) {
+  const g = new THREE.Group();
+  box(M.truck, 3, 3, 3, 6.5, 3.6, 0, g); box(M.glass, 0.2, 1.2, 2.6, 8.05, 4.4, 0, g, false);
+  box(M.dark, 14.5, 0.6, 2.6, -0.8, 2.6, 0, g);
+  for (const wx of [6.5, -2, -6.5]) for (const wz of [-1.2, 1.2]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.5, 12), M.tire); t.rotation.x = Math.PI / 2; t.position.set(wx, 2.3, wz); g.add(t); }
+  const load = new THREE.Mesh(new THREE.BoxGeometry(C.L, C.H, C.W), new THREE.MeshLambertMaterial({ map: ribTex })); load.position.set(-1.2, 2.9 + C.H / 2, 0); load.visible = false; load.castShadow = true; g.add(load);
+  scene.add(g);
+  return { id: `YT-${String(i + 1).padStart(2, "0")}`, g, load, path: null, pd: 0, state: "toQC", speed: 7 };
+}
+// =====================================================================
+// 6. 장비 동작 (연출용 시계: 실제 1초 = 10초)
+// =====================================================================
+function next(o, s) { o.state = s; o.tState = 0; }
+const lerp = (a, b, k) => a + (b - a) * k, ease = smooth;
+function stepQC(qc, dt) {
+  const sh = berthShip[qc.berth];
+  qc.tState += dt;
+  if (!sh) {                                                  // 담당 선석이 비면 트롤리를 육측으로 되돌리고 대기
+    if (qc.state !== "idle") { qc.state = "idle"; qc.carrying = null; }
+    qc.tz = lerp(qc.tz, QC_LAND_Z + 10, Math.min(1, dt * 0.3)); qc.hy = lerp(qc.hy, 40, Math.min(1, dt * 0.3));
+  } else {
+    if (qc.state === "idle") next(qc, "toShip");
+    const durs = { toShip: 14, down: 9, up: 9, toLand: 14, downT: 7, upT: 7 }, D = durs[qc.state] || 1, u = ease(qc.tState / D);
+    const shipZ = sh.obj.g.position.z;
+    switch (qc.state) {
+      case "toShip": if (qc.tState < dt * 1.5) { qc.z0 = qc.tz; qc.tzT = shipZ + (rnd() - 0.5) * (sh.obj.B - 8); } qc.tz = lerp(qc.z0, qc.tzT, u); qc.hy = lerp(qc.hy, 34, 0.1); if (qc.tState >= D) next(qc, "down"); break;
+      case "down": qc.hy = lerp(34, sh.topY + 0.5, u); if (qc.tState >= D) { qc.carrying = pick(PALETTE); qc.load.material.color.copy(qc.carrying); next(qc, "up"); } break;
+      case "up": qc.hy = lerp(sh.topY + 0.5, 34, u); if (qc.tState >= D) { qc.z0 = qc.tz; next(qc, "toLand"); } break;
+      case "toLand": qc.tz = lerp(qc.z0, QC_LAND_Z, u); if (qc.tState >= D) next(qc, "waitTruck"); break;
+      case "waitTruck": { const t = trucks.find(t => t.qc === qc && t.state === "atQC"); if (t) { qc.truck = t; next(qc, "downT"); } break; }
+      case "downT": qc.hy = lerp(34, 2.9 + C.H * 1.5 + 0.5, u); if (qc.tState >= D) { const t = qc.truck; t.load.material.color.copy(qc.carrying); t.load.visible = true; qc.carrying = null; qc.moves++; dispatchTruck(t); next(qc, "upT"); } break;
+      case "upT": qc.hy = lerp(2.9 + C.H * 1.5 + 0.5, 34, u); if (qc.tState >= D) next(qc, "toShip"); break;
+    }
+  }
+  qc.trolley.position.z = qc.tz; qc.cab.position.z = qc.tz;
+  qc.spreader.position.set(0, qc.hy + 0.45, qc.tz);
+  qc.cable.scale.y = Math.max(0.5, BOOM_Y - 4 - qc.hy); qc.cable.position.set(0, (BOOM_Y - 4 + qc.hy) / 2, qc.tz);
+  qc.load.visible = !!qc.carrying; qc.load.position.set(0, qc.hy - C.H / 2, qc.tz); qc.ring.position.z = qc.tz;
+}
+function makePath(pts) { const seg = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = pts[i].distanceTo(pts[i - 1]); seg.push(d); tot += d; } return { pts, seg, tot }; }
+function pathAt(p, d) {
+  d = Math.min(d, p.tot);
+  for (let i = 0; i < p.seg.length; i++) {
+    if (d <= p.seg[i] || i === p.seg.length - 1) { const k = p.seg[i] ? d / p.seg[i] : 0; const a = p.pts[i], b = p.pts[i + 1]; return { pos: a.clone().lerp(b, Math.min(1, k)), dir: Math.atan2(-(b.z - a.z), b.x - a.x) }; }
+    d -= p.seg[i];
+  }
+}
+const V3 = (x, z) => new THREE.Vector3(x, 0, z);
+function routeToQC(t) { const qx = t.qc.g.position.x, p = t.g.position; const back = p.z > LANE_Z ? [V3(p.x, p.z), V3(p.x + 18, p.z), V3(p.x + 18, LANE_Z + 3)] : [V3(p.x, p.z)]; return makePath([...back, V3(qx + 40, LANE_Z + 3), V3(qx + 40, QC_LAND_Z), V3(qx, QC_LAND_Z)]); }
+function routeToBlock(t, blk, x) { const qx = t.qc.g.position.x, cx = blk.bx - 22; return makePath([V3(qx, QC_LAND_Z), V3(qx - 30, QC_LAND_Z), V3(qx - 30, LANE_Z - 3), V3(cx, LANE_Z - 3), V3(cx, blk.laneZ), V3(x, blk.laneZ)]); }
+function setSlot(im, s, on) { s.on = on; _m4.compose(s.p, _q, on ? _one : _zero); im.setMatrixAt(s.n, _m4); im.instanceMatrix.needsUpdate = true; }
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _zero = new THREE.Vector3(0, 0, 0);
+function dispatchTruck(t) {
+  const blk = pick(blocks);
+  const free = blk.slots.filter(s => !s.on && (s.k === 0 || blk.slots[s.n - 1].on));
+  t.block = blk; t.slot = free.length ? pick(free) : null; t.stopX = t.slot ? t.slot.p.x : blk.bx + blk.len / 2;
+  t.path = routeToBlock(t, blk, t.stopX); t.pd = 0; t.state = "toBlock";
+}
+function stepTruck(t, dt) {
+  if (t.delay > 0) { t.delay -= dt; return; }
+  if (t.state === "toQC" || t.state === "toBlock") {
+    if (!t.path) { t.path = routeToQC(t); t.pd = 0; }
+    t.pd += t.speed * dt; const r = pathAt(t.path, t.pd); t.g.position.set(r.pos.x, 0, r.pos.z); t.g.rotation.y = r.dir;
+    if (t.pd >= t.path.tot) { if (t.state === "toQC") { t.state = "atQC"; t.g.rotation.y = Math.PI; } else { t.state = "atBlock"; t.block.yc.queue.push(t); } }
+  }
+}
+function stepYC(yc, dt) {
+  yc.tState = (yc.tState || 0) + dt; const tr = yc.cur;
+  switch (yc.state) {
+    case "idle": if (yc.queue.length) { yc.cur = yc.queue.shift(); yc.x0 = yc.x; yc.gD = Math.max(4, Math.abs(yc.cur.stopX - yc.x) / 4); next(yc, "gantry"); } break;
+    case "gantry": yc.x = lerp(yc.x0, tr.stopX, ease(yc.tState / yc.gD)); if (yc.tState >= yc.gD) { yc.zs = yc.tz; next(yc, "toLane"); } break;
+    case "toLane": yc.tz = lerp(yc.zs, yc.block.laneZ, ease(yc.tState / 7)); if (yc.tState >= 7) next(yc, "down"); break;
+    case "down": yc.hy = lerp(14, 2.9 + C.H * 1.5 + 0.4, ease(yc.tState / 7));
+      if (yc.tState >= 7) { yc.load.material.color.copy(tr.load.material.color); yc.carry = true; tr.load.visible = false; tr.path = routeToQC(tr); tr.pd = 0; tr.state = "toQC"; next(yc, "up"); } break;
+    case "up": yc.hy = lerp(2.9 + C.H * 1.5 + 0.4, 16, ease(yc.tState / 7)); if (yc.tState >= 7) { yc.zs = yc.tz; next(yc, "toRow"); } break;
+    case "toRow": yc.tz = lerp(yc.zs, tr.slot ? tr.slot.p.z : yc.block.bz + 5, ease(yc.tState / 7)); if (yc.tState >= 7) next(yc, "downS"); break;
+    case "downS": { const y = tr.slot ? tr.slot.p.y + C.H / 2 + 0.4 : 6; yc.hy = lerp(16, y, ease(yc.tState / 7));
+      if (yc.tState >= 7) { if (tr.slot && !tr.slot.on) { yc.block.im.setColorAt(tr.slot.n, yc.load.material.color); yc.block.im.instanceColor.needsUpdate = true; setSlot(yc.block.im, tr.slot, true); } yc.carry = false; yc.moves++; next(yc, "upS"); } break; }
+    case "upS": { const y = tr.slot ? tr.slot.p.y + C.H / 2 + 0.4 : 6; yc.hy = lerp(y, 14, ease(yc.tState / 7)); if (yc.tState >= 7) { yc.cur = null; next(yc, "idle"); } break; }
+  }
+  yc.g.position.x = yc.x; yc.trolley.position.z = yc.tz;
+  yc.spreader.position.set(0, yc.hy + 0.4, yc.tz); yc.cable.scale.y = Math.max(0.5, yc.H + 3 - yc.hy); yc.cable.position.set(0, (yc.H + 3 + yc.hy) / 2, yc.tz);
+  yc.load.visible = !!yc.carry; yc.load.position.set(0, yc.hy - C.H / 2, yc.tz); yc.ring.position.z = yc.tz;
+}
+let gateT = 0;
+function gateOut(dt) { gateT += dt; if (gateT < 25) return; gateT = 0; const blk = pick(blocks); const tops = blk.slots.filter(s => s.on && (s.k === TIERS - 1 || !blk.slots[s.n + 1].on)); if (tops.length) setSlot(blk.im, pick(tops), false); }
+
+// =====================================================================
+// 7. 카메라·선택
+// =====================================================================
+const CAMS = {
+  main:   { pos: [0, 760, 1300], tgt: [0, 0, -90] },
+  persp:  { pos: [-950, 380, 600], tgt: [-60, 0, 0] },
+  sea:    { pos: [200, 170, -1050], tgt: [0, 20, 40] },
+  left:   { pos: [-1300, 230, 60], tgt: [-100, 0, 20] },
+  right:  { pos: [1300, 230, 60], tgt: [100, 0, 20] },
+  anchor: { pos: [450, 380, 120], tgt: [120, 0, -330] },
+};
+let camAnim = null;
+function flyTo(pos, tgt, instant) {
+  const p = new THREE.Vector3(...pos), t = new THREE.Vector3(...tgt);
+  if (instant) { camera.position.copy(p); controls.target.copy(t); controls.update(); return; }
+  camAnim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p, t1: t, k: 0 };
+}
+const sel = { kind: null, idx: -1 };
+const helper = new THREE.BoxHelper(undefined, 0xffc400); helper.material.depthTest = false; helper.renderOrder = 20; helper.visible = false; scene.add(helper);
+function objOf(kind, idx) {
+  if (kind === "qc") return qcs[idx].g; if (kind === "yc") return ycs[idx].g; if (kind === "block") return blocks[idx].im;
+  if (kind === "berth") return berths[idx].g; if (kind === "vessel") return ships[idx] && ships[idx].obj.g;
+}
+function select(kind, idx, fly = true) {
+  sel.kind = kind; sel.idx = idx; const o = objOf(kind, idx);
+  if (!o || (kind === "vessel" && !o.visible)) { helper.visible = false; renderInfo(); return; }
+  helper.setFromObject(o); helper.visible = true;
+  if (fly) {
+    const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()).length();
+    const dist = Math.max(100, s * 1.1);
+    const off = { qc: [0.55, 0.55, 0.62], yc: [0.6, 0.6, 0.55], vessel: [0.3, 0.55, -0.78], block: [0.2, 0.75, 0.62], berth: [0.15, 0.6, 0.78] }[kind];
+    flyTo([c.x + off[0] * dist, c.y + off[1] * dist, c.z + off[2] * dist], [c.x, c.y * 0.6, c.z]);
+  }
+  document.querySelectorAll("#cams .opt").forEach(b => b.setAttribute("aria-checked", "false"));
+  document.querySelectorAll("#equip .opt").forEach(b => b.setAttribute("aria-checked", b.dataset.kind === kind ? "true" : "false"));
+  document.querySelectorAll("#equip .chips").forEach(c => c.classList.toggle("open", c.dataset.kind === kind));
+  document.querySelectorAll("#equip .chips button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind && +b.dataset.idx === idx ? "true" : "false"));
+  renderInfo();
+}
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downAt = null;
+renderer.domElement.addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const targets = [...qcs.map(q => q.g), ...ycs.map(y => y.g), ...ships.filter(s => s.obj.g.visible).map(s => s.obj.g), ...blocks.map(b => b.im)];
+  const hit = ray.intersectObjects(targets, true).find(h => !h.object.isSprite);
+  if (!hit) return; let o = hit.object; while (o && !o.userData.kind) o = o.parent;
+  if (o) select(o.userData.kind, o.userData.idx, false);
+});
+
+// =====================================================================
+// 8. 패널
+// =====================================================================
+const $ = id => document.getElementById(id);
+function dayLabel(h) { const d = Math.floor(h / 24) + 1, hh = Math.floor(h % 24), mm = Math.floor((h * 60) % 60); return `${d}일차 ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`; }
+function buildEquipList() {
+  const inPort = () => ships.filter(s => s.obj.g.visible);
+  const cats = [
+    { kind: "berth", name: "Berth", items: berths.map(b => b.id) },
+    { kind: "vessel", name: "Vessel", items: null },
+    { kind: "qc", name: "Quay Crane", items: qcs.map(q => q.id) },
+    { kind: "yc", name: "Yard Crane", items: ycs.map(y => y.id) },
+    { kind: "block", name: "Yard Block", items: blocks.map(b => b.id) },
+  ];
+  $("equip").innerHTML = cats.map(c => `<button class="opt" role="radio" aria-checked="false" data-kind="${c.kind}">${c.name}<span>${c.items ? c.items.length : "항내"}</span></button>
+    <div class="chips" data-kind="${c.kind}">${c.items ? c.items.map((it, i) => `<button data-kind="${c.kind}" data-idx="${i}" aria-pressed="false">${it}</button>`).join("") : ""}</div>`).join("");
+}
+function refreshVesselChips() {
+  const box = document.querySelector('#equip .chips[data-kind="vessel"]'); if (!box) return;
+  const list = ships.filter(s => s.mode && s.mode !== "arrive" && s.mode !== "leave");
+  const html = list.map(s => `<button data-kind="vessel" data-idx="${s.i}" aria-pressed="${sel.kind === "vessel" && sel.idx === s.i}">#${s.i + 1}${s.mode === "wait" ? " 대기" : ` B${s.b + 1}`}</button>`).join("") || `<span class="note">항내 선박 없음</span>`;
+  if (box.innerHTML !== html) box.innerHTML = html;
+  const cnt = document.querySelector('#equip .opt[data-kind="vessel"] span'); if (cnt) cnt.textContent = `${list.length}척`;
+}
+$("equip").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("opt")) {
+    if (b.dataset.kind === "vessel") { const s = ships.find(s => s.mode === "work") || ships.find(s => s.mode === "wait"); if (s) select("vessel", s.i); else select("vessel", -1, false); }
+    else select(b.dataset.kind, 0);
+  } else select(b.dataset.kind, +b.dataset.idx);
+});
+$("cams").addEventListener("click", e => {
+  const b = e.target.closest(".opt"); if (!b) return;
+  document.querySelectorAll("#cams .opt").forEach(x => x.setAttribute("aria-checked", x === b ? "true" : "false"));
+  document.querySelectorAll("#equip .opt").forEach(x => x.setAttribute("aria-checked", "false"));
+  document.querySelectorAll("#equip .chips").forEach(c => c.classList.remove("open"));
+  helper.visible = false; sel.kind = null; renderInfo();
+  const c = CAMS[b.dataset.cam]; flyTo(c.pos, c.tgt);
+});
+const MODE_KO = { arrive: "입항 중", wait: "정박지 대기", dock: "접안 중", work: "하역 작업", leave: "출항 중" };
+const STATE_KO = { idle: "대기", toShip: "선박 측 이동", down: "컨테이너 인양", up: "권상", toLand: "육측 이동", waitTruck: "트랙터 대기", downT: "트랙터 적재", upT: "권상",
+  gantry: "주행", toLane: "차선 측 이동", toRow: "적치열 이동", downS: "적치", upS: "권상" };
+const occ = b => b.slots.filter(s => s.on).length;
+function renderInfo() {
+  const el = $("info");
+  if (!sel.kind) { el.innerHTML = `<h4>선택된 대상 없음</h4><div class="type">목록이나 3D 화면에서 선박·장비를 선택하세요</div>`; return; }
+  let h = "";
+  if (sel.kind === "vessel") {
+    const s = ships[sel.idx];
+    if (!s || !s.mode) { el.innerHTML = `<h4>선박 없음</h4><div class="type">현재 항내에 표시할 선박이 없습니다</div>`; return; }
+    const wait = s.mode === "wait" ? T - s.a : s.s - s.a;
+    h = `<h4>선박 #${s.i + 1}</h4><div class="type">컨테이너선 (가상 항만 생성 선박)</div><dl>
+      <dt>상태</dt><dd><span class="state ${s.mode === "work" ? "busy" : ""}">${MODE_KO[s.mode]}</span></dd>
+      <dt>물량</dt><dd>${s.v.toLocaleString()}개</dd><dt>도착</dt><dd>${dayLabel(s.a)}</dd>
+      <dt>${s.mode === "wait" ? "현재까지 대기" : "대기시간"}</dt><dd>${Math.max(0, wait).toFixed(1)}시간</dd>
+      <dt>배정 선석</dt><dd>${s.mode === "wait" ? "배정 전" : `BERTH ${s.b + 1}`}</dd>
+      ${s.mode === "wait" ? "" : `<dt>접안</dt><dd>${dayLabel(s.s)}</dd><dt>출항 예정</dt><dd>${dayLabel(s.e)}</dd>`}
+      ${s.mode === "work" ? `<dt>작업 진행률</dt><dd>${Math.round(s.prog * 100)}%</dd>` : ""}</dl>
+      ${s.mode === "work" ? `<div class="bar-meter"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : ""}`;
+  }
+  if (sel.kind === "berth") { const b = berths[sel.idx], s = berthShip[b.b];
+    h = `<h4>BERTH ${b.b + 1}</h4><div class="type">선석 (안벽 ${BERTH_LEN}m 구간)</div><dl>
+      <dt>상태</dt><dd><span class="state ${s ? "busy" : ""}">${s ? "작업 중" : "비어 있음"}</span></dd>
+      ${s ? `<dt>접안 선박</dt><dd>#${s.i + 1} (${s.v.toLocaleString()}개)</dd><dt>출항 예정</dt><dd>${dayLabel(s.e)}</dd><dt>진행률</dt><dd>${Math.round(s.prog * 100)}%</dd>` : ""}
+      <dt>배치 QC</dt><dd>${qcs.filter(q => q.berth === b.b).map(q => q.id).join(", ")}</dd>
+      <dt>이 선석 처리 선박</dt><dd>${ships.filter(x => x.b === b.b && x.e <= T).length}척</dd></dl>`; }
+  if (sel.kind === "qc") { const q = qcs[sel.idx], busy = q.state !== "idle" && q.state !== "waitTruck";
+    h = `<h4>${q.id}</h4><div class="type">안벽크레인 (Quay Crane)</div><dl>
+      <dt>상태</dt><dd><span class="state ${busy ? "busy" : ""}">${q.state === "idle" ? "대기" : busy ? "작업 중" : "트랙터 대기"}</span></dd>
+      <dt>세부 동작</dt><dd>${STATE_KO[q.state]}</dd><dt>선석</dt><dd>BERTH ${q.berth + 1}</dd>
+      <dt>작업 선박</dt><dd>${berthShip[q.berth] ? "#" + (berthShip[q.berth].i + 1) : "-"}</dd><dt>하역 동작 횟수</dt><dd>${q.moves}회</dd></dl>`; }
+  if (sel.kind === "yc") { const y = ycs[sel.idx], busy = y.state !== "idle";
+    h = `<h4>${y.id}</h4><div class="type">야드크레인 (RTG)</div><dl>
+      <dt>상태</dt><dd><span class="state ${busy ? "busy" : ""}">${busy ? "작업 중" : "대기"}</span></dd><dt>세부 동작</dt><dd>${STATE_KO[y.state]}</dd>
+      <dt>담당 블록</dt><dd>${y.block.id}</dd><dt>대기 트랙터</dt><dd>${y.queue.length}대</dd><dt>적치 동작 횟수</dt><dd>${y.moves}회</dd></dl>`; }
+  if (sel.kind === "block") { const b = blocks[sel.idx], o = occ(b), r = o / b.cap;
+    h = `<h4>블록 ${b.id}</h4><div class="type">야드 블록 (${BAYS}베이 × ${ROWS}열 × ${TIERS}단)</div><dl>
+      <dt>적치 수량</dt><dd>${o} / ${b.cap}개</dd><dt>적치율</dt><dd>${(r * 100).toFixed(1)}%</dd><dt>담당 YC</dt><dd>${b.yc.id}</dd></dl>
+      <div class="bar-meter"><i style="width:${(r * 100).toFixed(1)}%"></i></div><p class="note" style="margin:8px 0 0">야드 적치는 시각화 연출입니다.</p>`; }
+  el.innerHTML = h;
+}
+let lastDec = -2;
+function updatePanel(waiting) {
+  const working = berthShip.filter(Boolean).length;
+  let ws = 0, wn = 0; for (const s of ships) if (s.s <= T) { ws += s.s - s.a; wn++; }
+  const avg = wn ? ws / wn : 0, done = ships.filter(s => s.e <= T).length;
+  $("k1").textContent = `${waiting}척`; $("k2").textContent = `${working} / ${N_BERTH}`; $("k3").textContent = `${avg.toFixed(1)}시간`; $("k4").textContent = `${done}척`;
+  $("d1").textContent = `${waiting}척`; $("d1").className = waiting >= 4 ? "warn" : ""; $("d2").textContent = `${working} / ${N_BERTH}`; $("d3").textContent = `${avg.toFixed(1)}시간`;
+  let idx = -1; for (let i = 0; i < decs.length; i++) { if (decs[i][0] <= T) idx = i; else break; }
+  const r = $("rule");
+  if (idx < 0) { r.textContent = "선택 전"; r.style.background = "#9aa4ae"; }
+  else { r.textContent = RULES[decs[idx][1]]; r.style.background = RULE_COL[decs[idx][1]]; }
+  r.classList.toggle("flash", idx >= 0 && T - decs[idx][0] < 0.6);
+  if (idx !== lastDec) {
+    lastDec = idx; const rows = [];
+    for (let i = idx; i >= Math.max(0, idx - 5); i--) { const [t, a, nq] = decs[i]; rows.push(`<tr><td>${dayLabel(t)}</td><td>대기 ${nq}척</td><td style="color:${RULE_COL[a]}">${RULES[a]}</td></tr>`); }
+    $("log").innerHTML = rows.join("") || `<tr><td colspan="3">대기 선박이 2척 이상이면 DQN이 규칙을 고릅니다</td></tr>`;
+  }
+  $("clock").textContent = dayLabel(T); $("slider").value = T;
+}
+function updateTags() {
+  ships.forEach(s => {
+    if (!s.obj.g.visible) return;
+    const lines = s.mode === "wait" ? [`#${s.i + 1}  대기 ${(T - s.a).toFixed(1)}h`, `${s.v.toLocaleString()}개`] :
+      s.mode === "work" ? [`#${s.i + 1}  BERTH ${s.b + 1}`, `하역 ${Math.round(s.prog * 100)}%`] : [`#${s.i + 1}`, MODE_KO[s.mode]];
+    setSprite(s.obj.tag, lines, 44, { bg: s.mode === "wait" ? "rgba(150,40,30,.88)" : s.mode === "work" ? "rgba(20,90,50,.9)" : "rgba(10,20,32,.82)" });
+  });
+  qcs.forEach(q => setSprite(q.tag, [q.id, q.state === "idle" ? "대기" : "하역 중"], 28, { bg: q.state === "idle" ? "rgba(10,20,32,.8)" : "rgba(160,30,30,.88)" }));
+  ycs.forEach(y => setSprite(y.tag, [y.id, y.state === "idle" ? "대기" : "적치 작업"], 20, { bg: y.state === "idle" ? "rgba(10,20,32,.8)" : "rgba(20,70,150,.9)" }));
+  blocks.forEach(b => { const o = occ(b); setSprite(b.tag, [`${b.id}  ${(o / b.cap * 100).toFixed(0)}%`, `${o} / ${b.cap}개`], 32, { bg: "rgba(10,20,32,.82)", color: "#7CFFB2" }); });
+  refreshVesselChips();
+}
+
+// =====================================================================
+// 9. 컨트롤과 루프
+// =====================================================================
+let playing = true, speed = 0.5;
+$("play").addEventListener("click", () => { playing = !playing; $("play").textContent = playing ? "일시정지" : "시작"; });
+$("reset").addEventListener("click", () => { T = scen === "충격" ? Math.max(0, DATA[scen].peak - 30) : 360; playing = true; $("play").textContent = "일시정지"; lastDec = -2; });
+$("speed").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; speed = +b.dataset.v; [...$("speed").children].forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); });
+$("scen").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; [...$("scen").children].forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); sel.kind = null; helper.visible = false; loadScenario(b.dataset.v); renderInfo(); });
+$("slider").addEventListener("input", e => { T = +e.target.value; });
+$("tWork").addEventListener("change", e => [...qcs, ...ycs].forEach(o => { o.ring.visible = e.target.checked; o.tag.visible = e.target.checked; }));
+$("tBlock").addEventListener("change", e => blocks.forEach(b => b.tag.visible = e.target.checked));
+$("tBerth").addEventListener("change", e => { window._showShipTags = e.target.checked; });
+window._showShipTags = true;
+qcs.forEach((qc, i) => { for (let k = 0; k < 2; k++) { const t = buildTruck(trucks.length); t.qc = qc; t.delay = k * 30; t.g.position.set(qc.g.position.x + 40, 0, LANE_Z + 3 + k * 4); t.state = "toQC"; t.path = null; trucks.push(t); } });
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize);
+const clk = new THREE.Clock(); let tagT = 1, infoT = 0;
+function loop() {
+  const rdt = Math.min(clk.getDelta(), 0.1);
+  if (playing) T = Math.min(tEnd, T + rdt * speed);
+  const waiting = updateShips(T);
+  if (playing) { const total = rdt * 10, steps = Math.ceil(total / 0.5), dt = total / steps;
+    for (let i = 0; i < steps; i++) { qcs.forEach(q => stepQC(q, dt)); trucks.forEach(t => stepTruck(t, dt)); ycs.forEach(y => stepYC(y, dt)); gateOut(dt); } }
+  ships.forEach(s => s.obj.tag.visible = window._showShipTags && s.obj.g.visible);
+  if (camAnim) { camAnim.k = Math.min(1, camAnim.k + rdt * 0.9); const k = smooth(camAnim.k);
+    camera.position.lerpVectors(camAnim.p0, camAnim.p1, k); controls.target.lerpVectors(camAnim.t0, camAnim.t1, k); if (camAnim.k >= 1) camAnim = null; }
+  controls.update();
+  waterTex.offset.x = (waterTex.offset.x + rdt * 0.003) % 1; waterTex.offset.y = (waterTex.offset.y + rdt * 0.0015) % 1;
+  if (sel.kind) { const o = objOf(sel.kind, sel.idx); if (o && o.visible !== false) helper.setFromObject(o); else helper.visible = false; }
+  tagT += rdt; if (tagT > 0.5) { tagT = 0; updateTags(); }
+  infoT += rdt; if (infoT > 0.4) { infoT = 0; if (sel.kind) renderInfo(); }
+  updatePanel(waiting);
+  fitSprites();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  loadScenario("충격"); renderInfo(); resize(); flyTo(CAMS.main.pos, CAMS.main.tgt, true); loop();
+});
+</script>
+</body>
+</html>
